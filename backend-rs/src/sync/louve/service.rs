@@ -10,7 +10,7 @@ use subtle::ConstantTimeEq;
 
 use super::error::{Failure, Kind, LouveResult};
 use super::repo::{self, Connection};
-use super::{adapter, mapper, oauth, registry};
+use super::{adapter, life, mapper, oauth, registry};
 use crate::AppState;
 use crate::db::{AsDbHandle, DbHandle};
 use crate::error::AppResult;
@@ -237,7 +237,7 @@ async fn store_grant(
     Ok(previous)
 }
 
-/// Reads the portfolio and writes it onto the member's SCPI accounts. A refused grant turns the
+/// Reads the portfolio and writes it onto the member's SCPI and life-insurance accounts. A refused grant turns the
 /// connection REAUTH_REQUIRED; any other failure ERROR. The tokens stay stored either way, so a
 /// disconnect can still revoke them.
 pub async fn sync(state: &AppState, member_id: i64) -> LouveResult<ConnectionStatusResponse> {
@@ -369,6 +369,7 @@ async fn fresh_state(state: &AppState, run: Run, refused: Option<&str>) -> Louve
 /// so two writers cannot create the same account.
 async fn commit(state: &AppState, run: Run, snapshot: &adapter::Snapshot) -> LouveResult<()> {
     let mapped = mapper::map(snapshot)?;
+    let contracts = life::map(&snapshot.contracts);
     let mut tx = state.db.begin().await?;
     lock_member(&mut tx.as_handle(), run.member_id).await?;
     let row = current(&mut tx.as_handle(), run).await?;
@@ -387,6 +388,14 @@ async fn commit(state: &AppState, run: Run, snapshot: &adapter::Snapshot) -> Lou
             synced_at,
         )
         .await?;
+    life::write(
+        state,
+        &mut tx.as_handle(),
+        run.member_id,
+        &contracts.accounts,
+        synced_at,
+    )
+    .await?;
     repo::set_synced(&mut tx, row.id, synced_at, now).await?;
     tx.commit().await?;
     let outcomes: Vec<String> = outcomes
@@ -398,7 +407,8 @@ async fn commit(state: &AppState, run: Run, snapshot: &adapter::Snapshot) -> Lou
         run.member_id,
         outcomes.join(", ")
     );
-    Ok(())
+    // Everything readable is written; the run still fails for a refused contract.
+    contracts.refused.map_or(Ok(()), Err)
 }
 
 /// Records a failure on the run's own connection only, never on one that replaced it.

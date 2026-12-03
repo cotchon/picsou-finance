@@ -1017,3 +1017,190 @@ async fn a_members_connection_is_their_own() {
         SyncStatus::SkippedNotConnected
     );
 }
+
+// -- life insurance ---------------------------------------------------------------------------
+
+fn unit(id: &str, shares: &str, value: &str, gain: &str) -> Value {
+    json!({"unitLinkedUrlId": id, "name": id, "isinCode": "FR0011631522", "type": "etf",
+        "numberOfShares": shares.parse::<Value>().unwrap(),
+        "currentValue": value.parse::<Value>().unwrap(),
+        "capitalGain": {"amount": gain.parse::<Value>().unwrap(), "percentage": 0}})
+}
+
+/// One synthetic contract worth `value`, 900 paid in and 100 taken out, no SCPI held directly.
+fn life(value: &str, holdings: Vec<Value>) -> Mcp {
+    Mcp {
+        portfolio: json!({"scpi": {"sellingPrice": 0, "positions": []},
+            "investmentContracts": {"contracts": [{"contractId": "contract-1", "name": "Synthetic Life",
+                "productType": "life-insurance", "openingDate": "2025-01-15", "investedAmount": 900,
+                "withdrawnAmount": 100, "currentValue": value.parse::<Value>().unwrap(),
+                "holdings": holdings}]}}),
+        sheets: HashMap::new(),
+    }
+}
+
+const LIFE_ACCOUNT: &str = "external_account_id = 'louve_life_contract-1' AND deleted_at IS NULL";
+
+#[tokio::test]
+async fn a_life_contract_becomes_an_assurance_vie_account_with_its_units() {
+    let units = vec![
+        unit("fund-a", "10", "600", "100"),
+        unit("fund-b", "3", "400", "100"),
+    ];
+    let (_server, app, _client, response) = synced(life("1000", units)).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+
+    let balance: Decimal = scalar(
+        &app,
+        &format!("SELECT current_balance FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+    assert_eq!(balance, d("1000"));
+    let invested: Decimal = scalar(
+        &app,
+        &format!("SELECT provider_invested_eur FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+    assert_eq!(invested, d("800"));
+    let lines: i64 = scalar(
+        &app,
+        "SELECT COUNT(*) FROM account_holding WHERE ticker LIKE 'LOUVE-LIFE-%'",
+    )
+    .await;
+    assert_eq!(lines, 2);
+    // Costs of 500 and 300: value minus the gain of each unit.
+    let priced: i64 = scalar(
+        &app,
+        "SELECT COUNT(*) FROM account_holding WHERE average_buy_in IS NOT NULL",
+    )
+    .await;
+    assert_eq!(priced, 2);
+}
+
+#[tokio::test]
+async fn line_costs_follow_louve_even_when_they_do_not_add_up_to_the_contract() {
+    let (_server, app, _client, response) =
+        synced(life("1000", vec![unit("fund-a", "10", "1000", "50")])).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+
+    let buy_in: Decimal = scalar(&app, "SELECT average_buy_in FROM account_holding").await;
+    assert_eq!(buy_in, d("95"));
+    let gain: Decimal = scalar(&app, "SELECT provider_pnl_eur FROM account_holding").await;
+    assert_eq!(gain, d("50"));
+    // The contract keeps its own cost basis.
+    let invested: Decimal = scalar(
+        &app,
+        &format!("SELECT provider_invested_eur FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+    assert_eq!(invested, d("800"));
+}
+
+#[tokio::test]
+async fn units_that_do_not_add_up_to_the_contract_value_leave_the_contract_unwritten() {
+    let (_server, app, _client, _response) =
+        synced(life("1000", vec![unit("fund-a", "10", "900", "0")])).await;
+
+    let accounts: i64 = scalar(&app, "SELECT COUNT(*) FROM account").await;
+    assert_eq!(accounts, 0);
+}
+
+#[tokio::test]
+async fn a_deleted_life_account_is_not_recreated_and_the_last_deletion_removes_the_connection() {
+    let (_server, app, client, response) =
+        synced(life("1000", vec![unit("fund-a", "10", "1000", "200")])).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    let id: i64 = scalar(
+        &app,
+        &format!("SELECT id FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+
+    let deleted = client.delete(&format!("/api/accounts/{id}")).send().await;
+    assert_eq!(deleted.status, 204, "{}", deleted.text());
+
+    let connections: i64 = scalar(&app, "SELECT COUNT(*) FROM louve_connection").await;
+    assert_eq!(connections, 0);
+    let member_id = admin_member(&app).await;
+    store_tokens(
+        &app,
+        member_id,
+        "access-1",
+        "refresh-1",
+        app.clock.now().timestamp() + 3600,
+    )
+    .await;
+    let again = client.post("/api/louve/sync").send().await;
+    assert_eq!(again.status, 200, "{}", again.text());
+    let live: i64 = scalar(
+        &app,
+        &format!("SELECT COUNT(*) FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+    assert_eq!(live, 0);
+}
+
+#[tokio::test]
+async fn a_refused_life_contract_does_not_stop_the_scpi_shares() {
+    let mut mcp = aurore();
+    mcp.portfolio["investmentContracts"] = life("1000", vec![unit("fund-a", "10", "900", "0")])
+        .portfolio["investmentContracts"]
+        .clone();
+    let (_server, app, _client, _response) = synced(mcp).await;
+
+    let scpi: i64 = scalar(
+        &app,
+        "SELECT COUNT(*) FROM scpi_position WHERE louve_fund_code = 'aurore'",
+    )
+    .await;
+    assert_eq!(scpi, 1);
+    let lives: i64 = scalar(
+        &app,
+        &format!("SELECT COUNT(*) FROM account WHERE {LIFE_ACCOUNT}"),
+    )
+    .await;
+    assert_eq!(lives, 0);
+    let status: String = scalar(&app, "SELECT status FROM louve_connection").await;
+    assert_eq!(status, "ERROR");
+}
+
+#[tokio::test]
+async fn a_manual_account_of_the_same_name_is_adopted_unless_it_has_holdings_of_its_own() {
+    let server = MockServer::start().await;
+    mount_mcp(
+        &server,
+        life("1000", vec![unit("fund-a", "10", "1000", "200")]),
+    )
+    .await;
+    let app = app(&server).await;
+    let client = app.login_admin().await;
+    let member_id = admin_member(&app).await;
+    picsou::db::query(
+        "INSERT INTO account (member_id, name, type, currency, current_balance, is_manual, color) \
+         VALUES ($1, 'synthetic-life', 'ASSURANCE_VIE', 'EUR', 1, TRUE, '#000000')",
+    )
+    .bind(member_id)
+    .execute(&app.state.db)
+    .await
+    .expect("manual account");
+    store_tokens(
+        &app,
+        member_id,
+        "access-1",
+        "refresh-1",
+        app.clock.now().timestamp() + 3600,
+    )
+    .await;
+
+    let response = client.post("/api/louve/sync").send().await;
+    assert_eq!(response.status, 200, "{}", response.text());
+
+    let accounts: i64 = scalar(&app, "SELECT COUNT(*) FROM account").await;
+    assert_eq!(accounts, 1);
+    let adopted: i64 = scalar(
+        &app,
+        &format!("SELECT COUNT(*) FROM account WHERE {LIFE_ACCOUNT} AND NOT is_manual"),
+    )
+    .await;
+    assert_eq!(adopted, 1);
+}

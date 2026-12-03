@@ -89,8 +89,9 @@ for sidecars. Deriving the redirect URI from configuration ties it to what the o
 - V153: `louve_connection`, `scpi_position.louve_fund_code` (unique per member), `LOUVE` and
   `UNSUPPORTED_OWNERSHIP` in `scpi_provider_fund`. The client ids live in `app_setting`.
 - `/api/louve/*`, the `louve` daily source, the Louve tab and the Add Account entry.
-- Life insurance (Louve Infinity), transactions and payment plans stay out; see
-  [louve-invest.md](../features/louve-invest.md).
+- Life insurance (Louve Infinity), transactions and payment plans stayed out at first. Update
+  2026-12-03: life-insurance positions are read from the same `get_portfolio` answer; operations,
+  transactions and payment plans stay out. See [louve-invest.md](../features/louve-invest.md).
 
 ## Live verification
 

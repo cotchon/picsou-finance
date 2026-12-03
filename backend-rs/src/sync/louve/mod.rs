@@ -10,6 +10,7 @@ mod adapter;
 mod codes;
 mod controller;
 pub mod error;
+mod life;
 mod mapper;
 mod mcp;
 mod oauth;

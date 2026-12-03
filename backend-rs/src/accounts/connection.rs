@@ -20,7 +20,9 @@ use crate::error::{AppError, AppResult};
 use crate::http::json::Path;
 use crate::ledger::accounts;
 use crate::ledger::locks::LockedConnection;
-use crate::ledger::model::{Account, AccountType, CORUM_LIFE_EXTERNAL_ID_PREFIX};
+use crate::ledger::model::{
+    Account, AccountType, CORUM_LIFE_EXTERNAL_ID_PREFIX, LOUVE_LIFE_EXTERNAL_ID_PREFIX,
+};
 
 #[serde_with::skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -132,6 +134,9 @@ fn resolve(account: &Account, links: &ScpiLinks) -> Option<ConnectionRef> {
         }
         if external.starts_with(CORUM_LIFE_EXTERNAL_ID_PREFIX) {
             return singleton(ConnectionKind::Corum);
+        }
+        if external.starts_with(LOUVE_LIFE_EXTERNAL_ID_PREFIX) {
+            return singleton(ConnectionKind::Louve);
         }
     }
     if links.corum.contains(&account.id) {

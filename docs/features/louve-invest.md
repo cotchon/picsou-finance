@@ -1,11 +1,11 @@
-# Feature: Louve Invest SCPI sync
+# Feature: Louve Invest sync
 
-> Last updated: 2026-11-18
+> Last updated: 2026-12-03
 
 ## Context
 
 Louve Invest (app.louveinvest.com) is a French SCPI distributor with an official MCP server and
-standard OAuth 2.1. Picsou reads the member's SCPI shares through it: no sidecar, no scraping, no
+standard OAuth 2.1. Picsou reads the member's SCPI shares and life-insurance contracts through it: no sidecar, no scraping, no
 Louve password. The shares land in the SCPI accounts of [scpi.md](./scpi.md), under the same
 invariants as CORUM and Sofidy.
 
@@ -115,6 +115,32 @@ longer listed is `MISSING_AT_PROVIDER` and left untouched, as CORUM does.
 disconnect), `LouveClientRegistry` (client ids in `app_setting`); `controller/LouveController`
 (redirect URI from the configured origins); `frontend/src/components/sync/LouvePanel.tsx`.
 
+## Life insurance
+
+`get_portfolio.investmentContracts`, in the same answer as the SCPI side, lists the member's
+contracts. Only `productType: life-insurance` is read; other types are skipped. Each contract is
+one `ASSURANCE_VIE` account (`external_account_id = louve_life_<contractId>`) with one holding per
+unit (`LOUVE-LIFE-<unitLinkedUrlId>`), written in the same transaction as the SCPI shares
+(`sync/louve/life.rs`).
+
+| Picsou | Louve | Rule |
+|---|---|---|
+| balance | `currentValue` | The units must add up to it, else that contract is left as it was; the SCPI shares and other contracts are written and the run ends in `PORTFOLIO_INCOMPLETE` |
+| invested amount | `investedAmount - withdrawnAmount` | Absent or negative: left to the ledger |
+| line value, quantity | `holdings[].currentValue`, `numberOfShares` | |
+| line cost and gain | `currentValue - capitalGain.amount` | As Louve shows them. The lines' costs need not add up to the contract's invested amount, which alone drives the account's gain |
+| ISIN | | Not stored: a market quote would replace the insurer's value of the unit |
+| opening date | `openingDate` | Only while the account has none |
+
+The account follows the provider's valuation as CORUM Life does
+(`Account::is_synced_life_contract`). A deleted account is not recreated. A single contract adopts
+the one manual assurance-vie account without holdings named like it or filed under Louve Invest;
+otherwise, when such accounts exist, nothing is written for it. Deleting the last Louve account,
+SCPI or life, removes the connection.
+
+Not read: contract operations. A contract also visible through the CORUM connector (Louve
+Infinity is insured by CORUM Life) is not reconciled with it.
+
 ## Technical choices
 
 The decisions and their rejected alternatives are in the [ADR](../decisions/2026-11-17-louve-invest-official-mcp.md).
@@ -136,9 +162,11 @@ The decisions and their rejected alternatives are in the [ADR](../decisions/2026
   logged by `GlobalExceptionHandler`, so they carry no figure either.
 - A member reaching Picsou through an address missing from Administration > Security cannot
   connect until the operator adds it.
-- Out of scope: life insurance (Louve Infinity), transactions, payment plans.
+- Out of scope: contract operations, SCPI transactions, payment plans.
 
 ## Tests
+
+`tests/integration/sync/louve.rs` covers the HTTP flows, including the life contracts. Older names:
 
 `LouveOAuthClientTest`, `LouveMcpClientTest`, `LouveAdapterTest` (protocol, SSE, retry and
 interrupt, rotation); `LouvePortfolioMapperTest`, `ScpiFundReconcilerTest#louve*`;

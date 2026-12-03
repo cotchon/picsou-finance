@@ -226,10 +226,10 @@ async fn valuation_with_holdings(
     let currency = account.currency.as_str();
     let ticker = account.ticker.as_deref();
     if holdings.is_empty() {
-        // A CORUM Life contract keeps its own cost basis without lines too; both figures are
-        // the EUR amounts CORUM reported, so an edited account currency must not convert one.
+        // A synced life contract keeps its own cost basis without lines too; both figures are
+        // the EUR amounts the provider reported, so an edited account currency must not convert one.
         if let Some(invested) = account.provider_invested_eur
-            && account.is_synced_corum_life()
+            && account.is_synced_life_contract()
         {
             return Valuation::plain(account.current_balance, invested);
         }

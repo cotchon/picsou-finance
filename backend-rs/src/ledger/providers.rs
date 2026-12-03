@@ -49,9 +49,9 @@ pub fn is_fund_code(ticker: &str) -> bool {
         .any(|prefix| upper.starts_with(prefix))
 }
 
-/// AccountService.isProviderValued: a synced CORUM Life contract, or a provider-valued provider.
+/// AccountService.isProviderValued: a synced life-insurance contract, or a provider-valued provider.
 pub fn is_provider_valued(account: &Account) -> bool {
-    account.is_synced_corum_life()
+    account.is_synced_life_contract()
         || account
             .provider
             .as_deref()

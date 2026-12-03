@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -20,6 +20,8 @@ use crate::ledger::sidecar::SidecarErrorCode;
 const EXPIRY_MARGIN_SECONDS: i64 = 60;
 /// A portfolio is a handful of funds; this only bounds the get_scpi calls of a bad answer.
 const MAX_POSITIONS: usize = 200;
+const MAX_CONTRACTS: usize = 50;
+const LIFE_INSURANCE: &str = "life-insurance";
 const STATE_VERSION: i64 = 1;
 
 /// One line of get_portfolio.scpi.positions. selling_total is for the whole line.
@@ -44,6 +46,29 @@ pub struct Fund {
     pub rent_frequency: Option<String>,
 }
 
+/// One unit of a contract of get_portfolio.investmentContracts. value and gain are for the line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContractLine {
+    pub unit_id: Option<String>,
+    pub name: Option<String>,
+    pub share_count: Option<Decimal>,
+    pub value: Option<Decimal>,
+    pub gain: Option<Decimal>,
+}
+
+/// One life-insurance contract. Other product types are not read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Contract {
+    pub contract_id: Option<String>,
+    pub name: Option<String>,
+    pub opened_at: Option<NaiveDate>,
+    pub invested: Option<Decimal>,
+    pub withdrawn: Option<Decimal>,
+    pub current_value: Option<Decimal>,
+    /// None when the contract came without a readable list: the mapper refuses that one alone.
+    pub lines: Option<Vec<ContractLine>>,
+}
+
 /// declared_selling_total is get_portfolio.scpi.sellingPrice, the envelope the lines must add up
 /// to. funds is keyed by fund code; a fund whose sheet Louve could not serve is absent.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +76,7 @@ pub struct Snapshot {
     pub declared_selling_total: Option<Decimal>,
     pub positions: Vec<Position>,
     pub funds: HashMap<String, Fund>,
+    pub contracts: Vec<Contract>,
 }
 
 /// The stored token set. redirect_uri names the registration client_id belongs to, so a refused
@@ -198,7 +224,7 @@ pub async fn refresh(state: &AppState, plain: &str) -> LouveResult<String> {
     }))
 }
 
-/// Reads the SCPI portfolio with the state's access token. A refused token is Unauthorized: the
+/// Reads the SCPI portfolio and the life-insurance contracts with the state's access token. A refused token is Unauthorized: the
 /// caller refreshes once and reads again.
 pub async fn read(state: &AppState, plain: &str) -> LouveResult<Snapshot> {
     let access_token = parse(plain)?.access_token;
@@ -210,6 +236,7 @@ pub async fn read(state: &AppState, plain: &str) -> LouveResult<Snapshot> {
         .await?;
     // No "scpi" key at all is another shape, not "no SCPI": reading it as empty would report
     // every known fund as missing.
+    let contracts = contracts(portfolio.get("investmentContracts"))?;
     let Some(scpi) = portfolio.get("scpi") else {
         return Err(Failure::format_changed(
             "Louve Invest returned a portfolio without its SCPI side",
@@ -222,6 +249,7 @@ pub async fn read(state: &AppState, plain: &str) -> LouveResult<Snapshot> {
                 declared_selling_total: Some(Decimal::ZERO),
                 positions: Vec::new(),
                 funds: HashMap::new(),
+                contracts,
             });
         }
         Value::Object(scpi) => scpi,
@@ -288,7 +316,71 @@ pub async fn read(state: &AppState, plain: &str) -> LouveResult<Snapshot> {
         declared_selling_total: decimal(scpi, "sellingPrice"),
         positions,
         funds,
+        contracts,
     })
+}
+
+/// get_portfolio.investmentContracts. Absent or null means no contract; any other shape than a
+/// list of objects is another format, never read as "no contract".
+fn contracts(side: Option<&Value>) -> LouveResult<Vec<Contract>> {
+    let unreadable =
+        || Failure::format_changed("Louve Invest returned unreadable investment contracts");
+    let side = match side {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(side) => side,
+    };
+    let Some(Value::Array(items)) = side.get("contracts") else {
+        return Err(unreadable());
+    };
+    if items.len() > MAX_CONTRACTS {
+        return Err(Failure::sync(
+            SidecarErrorCode::InvalidData,
+            "Louve Invest returned too many contracts",
+        ));
+    }
+    let mut contracts = Vec::new();
+    for item in items {
+        let item = item.as_object().ok_or_else(unreadable)?;
+        match text(item, "productType") {
+            Some(kind) if kind == LIFE_INSURANCE => {}
+            Some(_) => {
+                tracing::info!("Louve Invest lists a contract that is not life insurance, skipped");
+                continue;
+            }
+            None => return Err(unreadable()),
+        }
+        let lines = match item.get("holdings") {
+            Some(Value::Array(holdings)) if holdings.len() <= MAX_POSITIONS => holdings
+                .iter()
+                .map(|holding| holding.as_object().map(contract_line))
+                .collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        contracts.push(Contract {
+            contract_id: text(item, "contractId"),
+            name: text(item, "name"),
+            opened_at: text(item, "openingDate")
+                .and_then(|date| date.get(..10).and_then(|day| day.parse().ok())),
+            invested: decimal(item, "investedAmount"),
+            withdrawn: decimal(item, "withdrawnAmount"),
+            current_value: decimal(item, "currentValue"),
+            lines,
+        });
+    }
+    Ok(contracts)
+}
+
+fn contract_line(holding: &Map<String, Value>) -> ContractLine {
+    ContractLine {
+        unit_id: text(holding, "unitLinkedUrlId"),
+        name: text(holding, "name"),
+        share_count: decimal(holding, "numberOfShares"),
+        value: decimal(holding, "currentValue"),
+        gain: holding
+            .get("capitalGain")
+            .and_then(Value::as_object)
+            .and_then(|gain| decimal(gain, "amount")),
+    }
 }
 
 fn no_positions() -> Failure {

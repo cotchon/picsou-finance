@@ -238,10 +238,10 @@ async fn list(
 }
 
 /// A member's edit of a line invalidates the broker's value and P&L as a pair, except where the
-/// provider's value is the line's only valuation (CORUM Life, an insurer contract, or a
+/// provider's value is the line's only valuation (a synced life contract, an insurer contract, or a
 /// never-market-priced account): the P&L is then recomputed from the edited cost basis.
 pub(crate) fn invalidate_provider_valuation(account: &Account, draft: &mut HoldingDraft) {
-    if !account.is_synced_corum_life()
+    if !account.is_synced_life_contract()
         && !providers::is_insurer_contract(account)
         && !providers::is_never_market_priced(account)
     {
