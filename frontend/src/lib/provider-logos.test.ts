@@ -154,6 +154,10 @@ describe('providerLogoUrl', () => {
 
   // Copied verbatim from ScpiProvider.LOUVE.displayName(), which LouveSyncService writes as
   // the provider of every SCPI account it creates.
+  it('resolves the provider string the Société Générale connector writes', () => {
+    expect(providerLogoUrl('Société Générale')).toBe('/providers/societe-generale.svg')
+  })
+
   it('resolves the provider string the Louve Invest connector writes', () => {
     expect(providerLogoUrl('Louve Invest')).toBe('/providers/louve-invest.png')
   })
@@ -191,7 +195,6 @@ describe('providerLogoUrl', () => {
     expect(providerLogoUrl('Sogecap')).toBeNull()
     expect(providerLogoUrl('Swiss Life')).toBeNull()
     expect(providerLogoUrl('Crédit Agricole')).toBeNull()
-    expect(providerLogoUrl('Société Générale')).toBeNull()
   })
 })
 

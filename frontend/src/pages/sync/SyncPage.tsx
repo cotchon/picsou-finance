@@ -39,6 +39,7 @@ const AmundiTab = lazyWithRetry(() => import('./AmundiTab').then((m) => ({ defau
 const CmesTab = lazyWithRetry(() => import('./CmesTab').then((m) => ({ default: m.CmesTab })))
 const NatixisTab = lazyWithRetry(() => import('./NatixisTab').then((m) => ({ default: m.NatixisTab })))
 const CicTab = lazyWithRetry(() => import('./CicTab').then((m) => ({ default: m.CicTab })))
+const SgTab = lazyWithRetry(() => import('./SgTab').then((m) => ({ default: m.SgTab })))
 const AmexTab = lazyWithRetry(() => import('./AmexTab').then((m) => ({ default: m.AmexTab })))
 const CorumTab = lazyWithRetry(() => import('./CorumTab').then((m) => ({ default: m.CorumTab })))
 const SofidyTab = lazyWithRetry(() => import('./SofidyTab').then((m) => ({ default: m.SofidyTab })))
@@ -134,6 +135,7 @@ export function SyncPage() {
       case 'cmes': return <CmesTab />
       case 'natixis': return <NatixisTab />
       case 'cic': return <CicTab />
+      case 'sg': return <SgTab />
       case 'fortuneo': return <FortuneoTab />
       case 'amex': return <AmexTab />
       case 'corum': return <CorumTab />

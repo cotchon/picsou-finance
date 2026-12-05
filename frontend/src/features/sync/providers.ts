@@ -13,6 +13,7 @@ import {
   fortuneoApi,
   lbpApi,
   bnpApi,
+  sgApi,
   sofidyApi,
 } from './api'
 import type { SidecarApi } from './api'
@@ -169,6 +170,25 @@ export const sidecarProviders = {
       bnpApi.completeAuth(processId, code),
     sync: () => bnpApi.sync(),
     clear: () => bnpApi.clearSession(),
+    singleAttemptComplete: true,
+  },
+
+  /**
+   * Société Générale: completion always waits (for the approval in the SG app when the bank asks
+   * for one), so the attempt is presented as an app push whatever the answer says.
+   */
+  sg: {
+    queryKey: syncKeys.sg(),
+    refreshOnSuccess: PORTFOLIO_VIEWS,
+    getStatus: () => sgApi.getStatus(),
+    initiate: async ({ login, password }: LoginCredentials) => ({
+      processId: (await sgApi.initiateAuth(login, password)).processId,
+      mfaRequired: true,
+      mfaType: 'APP_PUSH' as const,
+    }),
+    complete: ({ processId }: { processId: string }) => sgApi.completeAuth(processId),
+    sync: () => sgApi.sync(),
+    clear: () => sgApi.clearSession(),
     singleAttemptComplete: true,
   },
 

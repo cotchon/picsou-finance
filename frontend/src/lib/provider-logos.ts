@@ -111,6 +111,7 @@ export const PROVIDER_LOGOS: Record<string, string> = {
   'NATIXIS INTERÉPARGNE': '/providers/natixis-interepargne.svg',
   CORUM: '/providers/corum.svg',
   'LOUVE INVEST': '/providers/louve-invest.png',
+  'SOCIÉTÉ GÉNÉRALE': '/providers/societe-generale.svg',
 }
 
 /**

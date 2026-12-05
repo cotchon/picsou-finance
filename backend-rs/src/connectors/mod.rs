@@ -18,6 +18,7 @@ pub mod lbp;
 pub mod natixis;
 pub mod revolut;
 pub mod seams;
+pub mod sg;
 pub mod sidecar;
 pub mod sofidy;
 pub mod trade_republic;
@@ -40,6 +41,7 @@ pub fn register(routes: &mut Routes) {
     amundi::register(routes);
     banque_populaire::register(routes);
     bnp::register(routes);
+    sg::register(routes);
     bourse_direct::register(routes);
     bourso::register(routes);
     caisse_epargne::register(routes);
@@ -64,6 +66,7 @@ pub struct Connectors {
     /// CMES and CIC logins waiting for their second factor.
     pub cmes_logins: PendingLogins,
     pub cic_logins: PendingLogins,
+    pub sg_logins: PendingLogins,
     /// Natixis logins waiting for their code (no credentials are kept).
     pub natixis_logins: PendingLogins,
     /// Trade Republic's WebSocket endpoint and the login generations a disconnect bumps.
@@ -92,6 +95,7 @@ impl Connectors {
             seams: Seams::new(db),
             cmes_logins: PendingLogins::default(),
             cic_logins: PendingLogins::default(),
+            sg_logins: PendingLogins::default(),
             natixis_logins: PendingLogins::default(),
             trade_republic: trade_republic::Runtime::default(),
             native: NativeSidecars::from_config(config),
@@ -133,6 +137,9 @@ pub async fn recover_interrupted_syncs(state: &AppState) -> anyhow::Result<()> {
     bnp::recover_interrupted_syncs(state)
         .await
         .map_err(|e| recovery_failed("bnp", e))?;
+    sg::recover_interrupted_syncs(state)
+        .await
+        .map_err(|e| recovery_failed("sg", e))?;
     bourse_direct::recover_interrupted_syncs(state)
         .await
         .map_err(|e| recovery_failed("bourse_direct", e))?;

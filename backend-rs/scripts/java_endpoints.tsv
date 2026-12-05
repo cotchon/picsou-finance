@@ -294,6 +294,11 @@ POST	/api/setup/integrations/enablebanking/test	SetupController	testEnableBankin
 POST	/api/setup/integrations/{key}/acknowledge	SetupController	acknowledge
 POST	/api/setup/security	SetupController	writeSecurity
 GET	/api/setup/status	SetupController	status
+POST	/api/sg/auth/complete	SgController	complete
+POST	/api/sg/auth/initiate	SgController	initiate
+DELETE	/api/sg/session	SgController	clear
+GET	/api/sg/status	SgController	status
+POST	/api/sg/sync	SgController	syncNow
 POST	/api/simplefin/connect	SimplefinController	connect
 DELETE	/api/simplefin/connection	SimplefinController	clearConnection
 GET	/api/simplefin/status	SimplefinController	getStatus

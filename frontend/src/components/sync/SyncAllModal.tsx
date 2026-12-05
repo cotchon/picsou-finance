@@ -110,7 +110,7 @@ type SyncConnection = {
   id: string
   providerType: 'bank' | 'exchange' | 'wallet' | 'tr' | 'finary' | 'bourso' | 'revolut'
     | 'amundi' | 'fortuneo' | 'bourse-direct' | 'degiro' | 'ibkr' | 'simplefin' | 'wise'
-    | 'amex' | 'corum' | 'sofidy' | 'louve' | 'caisse-epargne' | 'banque-populaire' | 'lbp' | 'bnp' | 'cmes' | 'natixis' | 'cic'
+    | 'amex' | 'corum' | 'sofidy' | 'louve' | 'caisse-epargne' | 'banque-populaire' | 'lbp' | 'bnp' | 'cmes' | 'natixis' | 'cic' | 'sg'
   name: string
   status: string
   lastSyncedAt: string | null
@@ -148,6 +148,7 @@ const ProviderIcon: Record<SyncConnection['providerType'], React.ComponentType<{
   cmes: PiggyBank,
   natixis: PiggyBank,
   cic: PiggyBank,
+  sg: Bank,
 }
 
 /** Which Sync-page tab each provider re-authenticates on. */
@@ -171,6 +172,7 @@ const REAUTH_TAB: Partial<Record<SyncConnection['providerType'], string>> = {
   cmes: 'cmes',
   natixis: 'natixis',
   cic: 'cic',
+  sg: 'sg',
   finary: 'finary',
 }
 
@@ -262,6 +264,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
   const { data: cmesStatus } = useProviderStatus("cmes")
   const { data: natixisStatus } = useProviderStatus("natixis")
   const { data: cicStatus } = useProviderStatus("cic")
+  const { data: sgStatus } = useProviderStatus("sg")
   const { data: accounts } = useAccounts()
 
   // Show TR in modal if: there are active TR accounts, the session is active, or the session
@@ -424,7 +427,14 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
       running: isJobRunning(cicStatus?.syncStatus),
       canReconnect: cicStatus?.canReconnect === true,
     },
-  ], [cicStatus, cmesStatus, natixisStatus, amexStatus, corumStatus, sofidyStatus, louveStatus, amundiStatus, fortuneoStatus, boursoStatus, caisseEpargneStatus, banquePopulaireStatus, lbpStatus, bnpStatus, bourseDirectStatus, degiroStatus, ibkrStatus, simplefinStatus, wiseStatus])
+    {
+      type: 'sg' as const, name: 'Société Générale', provider: 'Société Générale',
+      active: sgStatus?.isActive ?? false, lastSyncedAt: sgStatus?.lastSyncCompletedAt ?? null,
+      hasSession: sgStatus != null && sgStatus.syncStatus !== 'IDLE',
+      failed: sgStatus?.syncStatus === 'FAILED',
+      running: isJobRunning(sgStatus?.syncStatus),
+    },
+  ], [sgStatus, cicStatus, cmesStatus, natixisStatus, amexStatus, corumStatus, sofidyStatus, louveStatus, amundiStatus, fortuneoStatus, boursoStatus, caisseEpargneStatus, banquePopulaireStatus, lbpStatus, bnpStatus, bourseDirectStatus, degiroStatus, ibkrStatus, simplefinStatus, wiseStatus])
 
   const retryBankMutation     = useRetryBankSync()
   const reconnectBankMutation = useReconnectBankSync()
@@ -455,6 +465,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
   const syncCmesMutation = useProviderSync("cmes")
   const syncNatixisMutation = useProviderSync("natixis")
   const syncCicMutation = useProviderSync("cic")
+  const syncSgMutation = useProviderSync("sg")
 
   // Track syncing state per connection
   const [syncingIds, setSyncingIds] = useState<Set<string>>(new Set())
@@ -735,6 +746,9 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
       case 'cic':
         syncCicMutation.mutate(undefined, rowCallbacks(formatGeneric))
         break
+      case 'sg':
+        syncSgMutation.mutate(undefined, rowCallbacks(formatGeneric))
+        break
       case 'revolut':
         // Remembered credentials: a blank body makes the backend fall back to them. The spinner
         // stays on until the discover → confirm effect below finishes or fails.
@@ -786,6 +800,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
     syncCmesMutation,
     syncNatixisMutation,
     syncCicMutation,
+    syncSgMutation,
     clearRowErrorById,
     queryClient,
     t,

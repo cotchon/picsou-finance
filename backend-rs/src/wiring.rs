@@ -557,6 +557,9 @@ impl ConnectionRemoval for SyncConnectionRemoval {
                 RemovalLock::new(kind, state.connectors.cmes_logins.write_lock_owned().await)
             }
             K::Cic => RemovalLock::new(kind, state.connectors.cic_logins.write_lock_owned().await),
+            K::SocieteGenerale => {
+                RemovalLock::new(kind, state.connectors.sg_logins.write_lock_owned().await)
+            }
             K::Natixis => RemovalLock::new(
                 kind,
                 state.connectors.natixis_logins.write_lock_owned().await,
@@ -649,6 +652,11 @@ impl ConnectionRemoval for SyncConnectionRemoval {
             K::Fortuneo => delete_sidecar(&mut *conn, SidecarBank::Fortuneo, member_id).await?,
             K::Corum => delete_sidecar(&mut *conn, SidecarBank::Corum, member_id).await?,
             K::Bnp => delete_sidecar(&mut *conn, SidecarBank::Bnp, member_id).await?,
+            K::SocieteGenerale => {
+                debug_assert!(lock.covers(K::SocieteGenerale));
+                state.connectors.sg_logins.forget_member(member_id);
+                delete_sidecar(&mut *conn, SidecarBank::SocieteGenerale, member_id).await?
+            }
             K::Degiro => {
                 let rows = crate::db::query("DELETE FROM degiro_session WHERE member_id = $1")
                     .bind(member_id)
@@ -1391,6 +1399,7 @@ impl SidecarSources for ConnectorSidecars {
             "natixis" => connectors::natixis::resync_reporting(state, member_id).await,
             "lbp" => connectors::lbp::resync_reporting(state, member_id).await,
             "bnp" => connectors::bnp::resync_reporting(state, member_id).await,
+            "sg" => connectors::sg::resync_reporting(state, member_id).await,
             _ => {
                 NoSidecarSessions
                     .resync_reporting(state, source, member_id)

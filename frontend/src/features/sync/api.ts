@@ -33,6 +33,7 @@ import type {
   LbpAuthCompleteResponse,
   LbpDeleteResponse,
   BnpBrand,
+  SidecarSessionStatus,
   BnpSessionStatus,
   BnpAuthInitResponse,
   BnpAuthKeypadResponse,
@@ -363,6 +364,16 @@ export const lbpApi = {
       .then(r => r.data),
 
   clearSession: () => api.delete<LbpDeleteResponse>('/lbp/session').then(r => r.data),
+}
+
+// --- Société Générale (the sign-in is approved in the SG app; no code is ever typed back) ---
+
+export const sgApi = {
+  ...sidecarApi<SidecarSessionStatus, { processId: string; mfaRequired: boolean }>('/sg'),
+  initiateAuth: (identifier: string, code: string) =>
+    api.post<{ processId: string; mfaRequired: boolean }>('/sg/auth/initiate', { identifier, code }).then(r => r.data),
+  completeAuth: (processId: string) =>
+    api.post<SidecarSessionStatus>('/sg/auth/complete', { processId }).then(r => r.data),
 }
 
 // --- BNP Paribas / Hello bank! ---

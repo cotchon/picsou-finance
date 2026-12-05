@@ -22,6 +22,7 @@ import { CaisseEpargnePanel } from '@/components/sync/CaisseEpargnePanel'
 import { BanquePopulairePanel } from '@/components/sync/BanquePopulairePanel'
 import { LbpPanel } from '@/components/sync/LbpPanel'
 import { BnpPanel } from '@/components/sync/BnpPanel'
+import { SgPanel } from '@/components/sync/SgPanel'
 import { DegiroPanel } from '@/components/sync/DegiroPanel'
 import { AmundiPanel } from '@/components/sync/AmundiPanel'
 import { NatixisPanel } from '@/components/sync/NatixisPanel'
@@ -72,6 +73,7 @@ const PANEL_STEPS: Partial<Record<WizardStep, ComponentType<{ onConnected?: () =
   banquePopulaire: BanquePopulairePanel,
   lbp: LbpPanel,
   bnp: BnpPanel,
+  sg: SgPanel,
   bourseDirect: BourseDirectPanel,
   degiro: DegiroPanel,
   ibkr: IbkrPanel,

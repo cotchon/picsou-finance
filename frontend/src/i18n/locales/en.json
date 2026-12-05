@@ -1403,7 +1403,8 @@
       "caisseEpargne": "Current account, Livret A, LDDS, PEL, LEP, PER, life insurance, loans and cards at Caisse d'Epargne",
       "banquePopulaire": "Current account, Livret A, Livret Jeune, LDDS, Compte sur Livret, PEL, LEP, term deposit, cooperative shares, PER, and personal and home loans at Banque Populaire",
       "lbp": "Current account, Livret A and LEP at La Banque Postale",
-      "bnp": "Current accounts, savings, securities and life insurance at BNP Paribas or Hello bank!"
+      "bnp": "Current accounts, savings, securities and life insurance at BNP Paribas or Hello bank!",
+      "sg": "Current accounts, savings, securities and life insurance at Société Générale"
     },
     "categories": {
       "all": "All",
@@ -2528,7 +2529,43 @@
       "cryptoAndWealth": "Crypto & Wealth",
       "imports": "Imports & Visibility"
     },
-    "disconnectSessionConfirm": "Disconnect this session? Already imported accounts are kept, but will no longer update automatically."
+    "disconnectSessionConfirm": "Disconnect this session? Already imported accounts are kept, but will no longer update automatically.",
+    "sg": {
+      "title": "Société Générale",
+      "login": "Client number (8 digits)",
+      "password": "Secret code (6 digits)",
+      "otpCode": "Security code",
+      "otpPrompt": "Approve the sign-in in the SG app.",
+      "appValidationPrompt": "Open the SG app and approve the sign-in.",
+      "appValidationHint": "This page updates on its own once you approve.",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "validate": "Submit",
+      "validating": "Submitting…",
+      "sync": "Sync",
+      "queued": "Sync queued…",
+      "syncing": "Syncing…",
+      "syncSuccess": "Société Générale accounts synced.",
+      "clearSession": "Disconnect",
+      "noSession": "No active session",
+      "sessionActive": "Session active",
+      "scope": "Syncs current accounts, regulated savings, securities accounts and life insurance, including accounts you hold as a legal representative. Your code is typed once on the bank's keypad and never stored. After a refusal, check it before trying again: the bank blocks access after a few errors.",
+      "errors": {
+        "tooManyAttempts": "Too many attempts. Wait before retrying.",
+        "invalidCredentials": "Société Générale refused the client number or the code. Check them before trying again.",
+        "invalidCode": "Invalid code. Please start over.",
+        "appValidationTimeout": "The sign-in was not approved in time. Please start over.",
+        "appValidationCancelled": "The sign-in was not approved in the SG app.",
+        "actionRequired": "Société Générale asks for an action on its website first.",
+        "mfaTypeUnsupported": "Picsou needs the validation in the SG app, which the bank did not offer.",
+        "authAttemptExpired": "The sign-in attempt expired. Please start over.",
+        "sessionExpired": "The Société Générale session expired. Please reconnect.",
+        "portfolioIncomplete": "Société Générale returned an incomplete portfolio. Your existing data was kept.",
+        "formatChanged": "The Société Générale website changed. Your existing data was kept.",
+        "invalidData": "Société Générale returned inconsistent data. Your existing data was kept.",
+        "serverError": "Could not reach Société Générale. Please try again."
+      }
+    }
   },
   "settings": {
     "title": "Settings",

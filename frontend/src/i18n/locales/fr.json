@@ -1403,7 +1403,8 @@
       "caisseEpargne": "Compte courant, Livret A, LDDS, PEL, LEP, PER, assurance vie, prêts et cartes à la Caisse d'Epargne",
       "banquePopulaire": "Compte courant, Livret A, Livret Jeune, LDDS, Compte sur Livret, PEL, LEP, compte à terme, parts sociales, PER et prêts personnels et immobiliers à la Banque Populaire",
       "lbp": "Compte courant, Livret A et LEP à La Banque Postale",
-      "bnp": "Synchronisez vos comptes courants, votre épargne et vos placements BNP Paribas ou Hello bank!."
+      "bnp": "Synchronisez vos comptes courants, votre épargne et vos placements BNP Paribas ou Hello bank!.",
+      "sg": "Comptes courants, épargne, titres et assurance vie à la Société Générale"
     },
     "categories": {
       "all": "Tout",
@@ -2528,7 +2529,43 @@
       "cryptoAndWealth": "Crypto et patrimoine",
       "imports": "Imports et visibilité"
     },
-    "disconnectSessionConfirm": "Déconnecter cette session ? Les comptes déjà importés sont conservés, mais ne seront plus mis à jour automatiquement."
+    "disconnectSessionConfirm": "Déconnecter cette session ? Les comptes déjà importés sont conservés, mais ne seront plus mis à jour automatiquement.",
+    "sg": {
+      "title": "Société Générale",
+      "login": "Identifiant client (8 chiffres)",
+      "password": "Code secret (6 chiffres)",
+      "otpCode": "Code de sécurité",
+      "otpPrompt": "Validez la connexion dans l'application SG.",
+      "appValidationPrompt": "Ouvrez l'application SG et validez la connexion.",
+      "appValidationHint": "La page se met à jour dès que vous avez validé.",
+      "connect": "Se connecter",
+      "connecting": "Connexion…",
+      "validate": "Valider",
+      "validating": "Validation…",
+      "sync": "Synchroniser",
+      "queued": "Synchronisation en attente…",
+      "syncing": "Synchronisation…",
+      "syncSuccess": "Comptes Société Générale synchronisés.",
+      "clearSession": "Déconnecter",
+      "noSession": "Aucune session active",
+      "sessionActive": "Session active",
+      "scope": "Synchronise les comptes courants, l'épargne réglementée, les comptes-titres et les assurances vie, y compris les comptes détenus en représentation légale. Votre code est saisi une fois sur le clavier de la banque et n'est jamais conservé. Après un refus, vérifiez-le avant de réessayer : la banque bloque l'accès après quelques erreurs.",
+      "errors": {
+        "tooManyAttempts": "Trop de tentatives. Patientez avant de réessayer.",
+        "invalidCredentials": "La Société Générale a refusé l'identifiant ou le code. Vérifiez-les avant de réessayer.",
+        "invalidCode": "Code invalide. Recommencez.",
+        "appValidationTimeout": "La connexion n'a pas été validée à temps. Recommencez.",
+        "appValidationCancelled": "La connexion n'a pas été validée dans l'application SG.",
+        "actionRequired": "La Société Générale demande d'abord une action sur son site.",
+        "mfaTypeUnsupported": "Picsou a besoin de la validation dans l'application SG, que la banque n'a pas proposée.",
+        "authAttemptExpired": "La tentative de connexion a expiré. Recommencez.",
+        "sessionExpired": "La session Société Générale a expiré. Reconnectez-vous.",
+        "portfolioIncomplete": "La Société Générale a renvoyé un portefeuille incomplet. Vos données ont été conservées.",
+        "formatChanged": "Le site de la Société Générale a changé. Vos données ont été conservées.",
+        "invalidData": "La Société Générale a renvoyé des données incohérentes. Vos données ont été conservées.",
+        "serverError": "Société Générale injoignable. Réessayez."
+      }
+    }
   },
   "settings": {
     "title": "Paramètres",

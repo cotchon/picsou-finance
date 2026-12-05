@@ -58,7 +58,7 @@ services:
   # published sidecars. `--build` builds them before the sidecars (Compose v2.33+).
   sidecar-chromium:
     image: ghcr.io/cloeille/picsou-finance/sidecar-chromium:latest
-    profiles: ["amundi", "banque-populaire", "bourse-direct", "caisse-epargne", "corum", "fortuneo", "lbp", "tr", "all-connectors"]
+    profiles: ["amundi", "banque-populaire", "bourse-direct", "caisse-epargne", "corum", "fortuneo", "lbp", "tr", "sg", "all-connectors"]
     build:
       context: ../services/base
       target: chromium
@@ -128,6 +128,24 @@ services:
       # Diagnostics only, off unless set to 1: adds the bank's catalogue product name to the
       # log line of a contract Picsou does not import. See services/caisse-epargne-auth/README.md.
       CE_LOG_PRODUCT_DETAILS: ${CE_LOG_PRODUCT_DETAILS:-}
+
+  sg-auth:
+    image: ghcr.io/cloeille/picsou-finance/sg-auth:latest
+    profiles: ["sg", "all-connectors"]
+    build:
+      context: ../services/sg-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    init: true
+    mem_limit: 1g
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:-}
 
   bnp-auth:
     image: ghcr.io/cloeille/picsou-finance/bnp-auth:latest

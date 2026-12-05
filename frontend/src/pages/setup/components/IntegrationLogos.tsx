@@ -104,6 +104,16 @@ export function BnpParibasLogo({ className }: LogoProps) {
   )
 }
 
+/** Société Générale — monochrome two-tone square emblem. */
+export function SocieteGeneraleLogo({ className }: LogoProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M3 3h18v9h-2.2v-1.1H5.2V12H3V3Z" />
+      <path opacity="0.55" d="M3 12h2.2v1.1h13.6V12H21v9H3v-9Z" />
+    </svg>
+  )
+}
+
 /** Crypto exchanges — official Simple Icons monochrome Bitcoin emblem. */
 export function BitcoinLogo({ className }: LogoProps) {
   return (

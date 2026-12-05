@@ -11,6 +11,7 @@ pub const BOURSO: &str = "BoursoBank";
 pub const FORTUNEO: &str = "Fortuneo";
 pub const BNP: &str = "BNP Paribas";
 pub const HELLO_BANK: &str = "Hello bank!";
+pub const SOCIETE_GENERALE: &str = "Société Générale";
 pub const CAISSE_EPARGNE: &str = "Caisse d'Epargne";
 /// The externalAccountId prefix of Caisse d'Epargne accounts.
 pub const CAISSE_EPARGNE_ID_PREFIX: &str = "ce_";
@@ -29,6 +30,7 @@ pub const PROVIDER_VALUED: &[&str] = &[
     FORTUNEO,
     BNP,
     HELLO_BANK,
+    SOCIETE_GENERALE,
 ];
 
 /// Provider-valued accounts never priced from market quotes: Natixis and CMES employer funds are
@@ -51,7 +53,7 @@ pub fn is_fund_code(ticker: &str) -> bool {
 
 /// AccountService.isProviderValued: a synced CORUM Life contract, or a provider-valued provider.
 pub fn is_provider_valued(account: &Account) -> bool {
-    account.is_synced_corum_life()
+    account.is_synced_life_contract()
         || account
             .provider
             .as_deref()

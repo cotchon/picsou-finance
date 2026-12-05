@@ -273,6 +273,9 @@ string_enum!(ValuationConfidence {
 
 /// The externalAccountId prefix the CORUM Life sync writes.
 pub const CORUM_LIFE_EXTERNAL_ID_PREFIX: &str = "corum_life_";
+/// Accounts the Société Générale sync writes; its life contracts carry the longer prefix.
+pub const SG_EXTERNAL_ID_PREFIX: &str = "sg_";
+pub const SG_LIFE_EXTERNAL_ID_PREFIX: &str = "sg_life_";
 
 /// An account row (soft-deleted rows are never loaded, as Account's @SQLRestriction).
 #[derive(Debug, Clone, PartialEq, crate::db::DbFromRow)]
@@ -318,13 +321,14 @@ pub struct Account {
 }
 
 impl Account {
-    /// A non-manual account the CORUM Life sync writes, recognised by its external id.
-    pub fn is_synced_corum_life(&self) -> bool {
+    /// A non-manual life contract a connector writes with its own cost basis, recognised by its
+    /// external id.
+    pub fn is_synced_life_contract(&self) -> bool {
         !self.is_manual
-            && self
-                .external_account_id
-                .as_deref()
-                .is_some_and(|id| id.starts_with(CORUM_LIFE_EXTERNAL_ID_PREFIX))
+            && self.external_account_id.as_deref().is_some_and(|id| {
+                id.starts_with(CORUM_LIFE_EXTERNAL_ID_PREFIX)
+                    || id.starts_with(SG_LIFE_EXTERNAL_ID_PREFIX)
+            })
     }
 
     /// Whether a synced account can be switched to a hand-kept manual ledger (#560).

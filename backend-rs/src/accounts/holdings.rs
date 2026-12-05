@@ -443,7 +443,7 @@ async fn list(
 /// provider's value is the line's only valuation (CORUM Life, an insurer contract, or a
 /// never-market-priced account): the P&L is then recomputed from the edited cost basis.
 pub(crate) fn invalidate_provider_valuation(account: &Account, draft: &mut HoldingDraft) {
-    if !account.is_synced_corum_life()
+    if !account.is_synced_life_contract()
         && !providers::is_insurer_contract(account)
         && !providers::is_never_market_priced(account)
     {

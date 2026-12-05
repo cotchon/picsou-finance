@@ -347,6 +347,12 @@ sidecars:
     # contract Picsou does not import (see services/caisse-epargne-auth/README.md).
     env:
       CE_LOG_PRODUCT_DETAILS: ""
+  sg-auth:
+    enabled: true
+    urlEnv: SG_AUTH_URL
+    port: 8001
+    # Compose runs this one with `init: true` so orphaned browser processes are reaped.
+    shareProcessNamespace: true
   bnp-auth:
     enabled: true
     urlEnv: BNP_AUTH_URL
