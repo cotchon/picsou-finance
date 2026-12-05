@@ -221,6 +221,7 @@ pub async fn initiate_auth(
         Pending {
             login: String::new(),
             password: String::new(),
+            site: None,
             expires_at: now + chrono::Duration::seconds(ATTEMPT_SECONDS),
             member_id,
             generation,

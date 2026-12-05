@@ -31,7 +31,8 @@ pop-up for both.
 **Sidecar check.** The registry covers all seventeen authentication sidecars, including
 `cic-auth` (CIC online banking), separately from `cmes-auth` (employee savings),
 plus `banque-populaire-auth`, `lbp-auth` (La Banque Postale), `natixis-auth` (Natixis Interépargne)
-and `bnp-auth` (BNP Paribas and Hello bank!).
+`bnp-auth` (BNP Paribas and Hello bank!)
+and `sg-auth` (Société Générale).
 Only sidecars the household uses are probed: one with at least one row in its session table,
 including an expired session. Each in-use sidecar gets `GET /health` (2 s per probe, in
 parallel, 3 s overall). CIC uses `app.sidecars.cic-auth.url` (`CIC_AUTH_URL`) and expects `sidecar-python`.

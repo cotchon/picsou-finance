@@ -1,6 +1,6 @@
 # Feature: Société Générale (SG) sync
 
-> Last updated: 2026-12-04
+> Last updated: 2026-12-05
 
 ## Context
 
@@ -44,12 +44,13 @@ read in full fails the whole sync, and the supports or lines must add up to the 
 
 ## Verification boundary
 
-- **Verified on one real account** with the read-only local tool (`check.py`): sign-in with app
-  validation, account list, a contract read through JSON.
-- **Pending on a real account:** a contract read from the older pages, the empty securities
-  account, session replay from stored cookies, and the whole path through Picsou.
-- **Never verified live:** securities lines (the test account holds none), PEA, PER, loans, cards
-  and transaction history (not imported), sign-in without a second factor or with SMS.
+- **Verified on one real account, through Picsou:** sign-in with app validation, account list and
+  balances (current accounts, Livret A, LDDS, accounts held as a legal representative), life
+  insurance read both through JSON and from the older pages, the empty securities account, and a
+  second sync right after the first one with no new sign-in.
+- **Unknown:** how long the stored session stays valid, so whether a later sync needs the member.
+- **Never verified live:** securities lines (the test account holds none), LEP, PEA, PER, loans,
+  cards and transaction history (not imported), sign-in without a second factor or with SMS.
 
 ## Tests
 

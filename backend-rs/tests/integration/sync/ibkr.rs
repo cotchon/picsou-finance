@@ -338,10 +338,10 @@ async fn sync_without_a_connection_is_a_sync_error() {
 async fn sync_maps_positions_onto_one_account_with_converted_cost_basis() {
     let f = Fixture::new().await;
     f.connect().await;
-    // Recorded under tickers (no ISIN snapshots written yet): IBKR sync falls back to the
-    // 7-day recorded ticker price when ISIN sources return nothing (#701).
-    f.price("AAPL", "180").await;
-    f.price("IWDA", "90").await;
+    // Recorded under the ISINs: a line with an ISIN reads the 7-day recorded ISIN price when the
+    // ISIN sources return nothing, never its ticker's (#706).
+    f.price("US0378331005", "180").await;
+    f.price("IE00B4L5Y983", "90").await;
     f.flex(&[&statement("", MIXED)]).await;
 
     let (status, body) = f.sync().await;
@@ -411,6 +411,40 @@ async fn sync_maps_positions_onto_one_account_with_converted_cost_basis() {
     let status = f.status().await;
     assert_eq!(status["status"], json!("CONNECTED"));
     assert_eq!(status["lastSyncedAt"], json!("2026-01-15T10:00:00Z"));
+}
+
+#[tokio::test]
+async fn an_isin_line_without_an_isin_quote_keeps_its_statement_value() {
+    let f = Fixture::new().await;
+    f.connect().await;
+    // A price recorded under the ticker is never read for a line carrying an ISIN (#706): the
+    // statement mark is the only value left. 10 x 200 USD x 0.92 = 1840 EUR; PLTR has no ISIN
+    // and no quote, so it stays unpriced.
+    f.price("AAPL", "999").await;
+    f.flex(&[&statement("", MIXED)]).await;
+
+    let (status, body) = f.sync().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let account = &body[0];
+    // IWDA: 5 x 90 EUR = 450.
+    assert_eq!(dec(&account["currentBalance"].to_string()), dec("2290"));
+    let id = account["id"].as_i64().unwrap();
+    let values: Vec<(String, Option<Decimal>)> = picsou::db::query_as(
+        "SELECT ticker, provider_value_eur FROM account_holding WHERE account_id = $1 \
+         ORDER BY ticker",
+    )
+    .bind(id)
+    .fetch_all(&f.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        values,
+        vec![
+            ("AAPL".into(), Some(dec("1840"))),
+            ("IWDA".into(), Some(dec("450"))),
+            ("PLTR".into(), None),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -817,6 +851,46 @@ async fn duplicate_ticker_merge_keeps_the_first_valid_isin() {
             Some("US0378331005".to_owned())
         )]
     );
+}
+
+/// Two legs of one ticker with different marks: the stored statement value is the sum of each
+/// leg's quantity x mark, whichever leg the statement lists first.
+#[tokio::test]
+async fn merged_legs_keep_the_sum_of_their_own_marks_as_statement_value() {
+    let leg = |isin: &str, mark: &str| {
+        format!(
+            r#"<OpenPosition accountId="U1234567" currency="EUR" fxRateToBase="1" assetCategory="STK"
+                symbol="AAPL" description="APPLE INC" isin="{isin}" position="5" markPrice="{mark}"
+                costBasisPrice="90" levelOfDetail="SUMMARY" />"#
+        )
+    };
+    for (first, second) in [("100", "200"), ("200", "100")] {
+        let f = Fixture::new().await;
+        f.connect().await;
+        let legs = format!(
+            "{}{}",
+            leg("US0378331005", first),
+            leg("US037833100A", second)
+        );
+        f.flex(&[&statement("", &legs)]).await;
+
+        let (status, body) = f.sync().await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let id = body[0]["id"].as_i64().unwrap();
+        let rows: Vec<(String, Decimal, Option<Decimal>)> = picsou::db::query_as(
+            "SELECT ticker, quantity, provider_value_eur FROM account_holding \
+             WHERE account_id = $1",
+        )
+        .bind(id)
+        .fetch_all(&f.app.state.db)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![("AAPL".to_owned(), dec("10"), Some(dec("1500")))],
+            "marks {first} then {second}"
+        );
+    }
 }
 
 /// Positions of a query that also carries the Trades section (empty on the last business day),
@@ -1816,4 +1890,77 @@ async fn a_trade_overflowing_the_numeric_columns_is_skipped_without_blocking_the
         f.trades_fetched_through().await,
         chrono::NaiveDate::from_ymd_opt(2026, 1, 13)
     );
+}
+
+/// The Cash Report's base-currency summary of U1234567: 1,234.56 EUR across its currencies.
+const CASH_REPORT: &str = r#"<AccountInformation accountId="U1234567" currency="EUR"/>
+    <CashReport>
+    <CashReportCurrency accountId="U1234567" currency="BASE_SUMMARY" endingCash="1234.56"/>
+    <CashReportCurrency accountId="U1234567" currency="EUR" endingCash="1000"/>
+    <CashReportCurrency accountId="U1234567" currency="USD" endingCash="255"/>
+    </CashReport>"#;
+
+#[tokio::test]
+async fn the_cash_report_counts_in_the_balance_and_todays_snapshot() {
+    let f = Fixture::new().await;
+    f.connect().await;
+    f.price("US0378331005", "180").await;
+    f.price("IE00B4L5Y983", "90").await;
+    f.flex(&[&statement(CASH_REPORT, MIXED)]).await;
+
+    let (status, body) = f.sync().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let account = &body[0];
+    // 10 x 180 + 5 x 90 in securities, plus the cash.
+    assert_eq!(dec(&account["currentBalance"].to_string()), dec("3484.56"));
+    assert_eq!(dec(&account["cashBalance"].to_string()), dec("1234.56"));
+    let id = account["id"].as_i64().unwrap();
+    let snapshot: Decimal = picsou::db::query_scalar(
+        "SELECT balance FROM balance_snapshot WHERE account_id = $1 AND date = $2",
+    )
+    .bind(id)
+    .bind(f.app.state.clock.today())
+    .fetch_one(&f.app.state.db)
+    .await
+    .unwrap();
+    assert_eq!(snapshot, dec("3484.56"));
+}
+
+#[tokio::test]
+async fn an_account_holding_only_cash_is_worth_its_cash_until_the_section_goes() {
+    let f = Fixture::new().await;
+    f.connect().await;
+    f.flex(&[&statement(CASH_REPORT, "")]).await;
+    let (status, body) = f.sync().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let id = body[0]["id"].as_i64().unwrap();
+    assert_eq!(dec(&body[0]["currentBalance"].to_string()), dec("1234.56"));
+
+    // The query no longer carries the Cash Report: the cash is not known any more.
+    f.server.reset().await;
+    f.flex(&[&statement("", "")]).await;
+    let (status, body) = f.sync().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body[0]["id"].as_i64(), Some(id));
+    assert_eq!(dec(&body[0]["currentBalance"].to_string()), Decimal::ZERO);
+    assert_eq!(body[0]["cashBalance"], Value::Null);
+}
+
+#[tokio::test]
+async fn cash_without_a_known_base_currency_is_ignored() {
+    let f = Fixture::new().await;
+    f.connect().await;
+    f.price("US0378331005", "180").await;
+    f.price("IE00B4L5Y983", "90").await;
+    // A USD-based account without AccountInformation: its endingCash is not in euros.
+    let cash_only = CASH_REPORT.replace(
+        r#"<AccountInformation accountId="U1234567" currency="EUR"/>"#,
+        "",
+    );
+    f.flex(&[&statement(&cash_only, MIXED)]).await;
+
+    let (status, body) = f.sync().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(dec(&body[0]["currentBalance"].to_string()), dec("2250"));
+    assert_eq!(body[0]["cashBalance"], Value::Null);
 }
