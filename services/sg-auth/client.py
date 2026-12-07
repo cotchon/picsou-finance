@@ -118,7 +118,11 @@ class SgSession:
         await self.page.wait_for_timeout(8000)
 
     async def accounts(self):
-        return await self._get(ACCOUNTS)
+        document = await self._get(ACCOUNTS)
+        if not _ok(document):
+            # A refusal here means the bank no longer recognises the session.
+            raise BankError(f"accounts refused ({_reason(document)})")
+        return document
 
     async def life_contract(self, technical_id: str):
         """The contract and its performance. The first call selects the contract server-side."""
