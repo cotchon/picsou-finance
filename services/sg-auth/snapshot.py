@@ -1,7 +1,9 @@
 """Reads every account of a signed-in session into the shape the backend imports.
 
-One account that cannot be read in full stops the whole read: a partial snapshot must never
-replace a good one. Products Picsou does not import are listed apart.
+If an investment account's detail page (life-insurance supports or securities lines) is
+unavailable, that account is still returned with its balance from the account list and
+``snapshotComplete: False`` so the backend keeps its existing holdings and still syncs the
+other accounts. Products Picsou does not import are listed apart.
 """
 
 import logging
@@ -9,7 +11,7 @@ from decimal import Decimal
 
 import accounts_parser as ap
 import legacy_pages as lp
-from client import ContractNotOnline
+from client import BankError, ContractNotOnline
 
 log = logging.getLogger("sg-auth")
 
@@ -46,12 +48,29 @@ async def read(session) -> dict:
             unsupported.append({"externalId": external_id, "familyCode": account.product[:60]})
             continue
         positions = gain = None
+        snapshot_complete = True
         if account.kind == "ASSURANCE_VIE":
-            lines, gain = await _life(session, account)
-            positions = [_position(p) for p in lines]
+            try:
+                lines, gain = await _life(session, account)
+                positions = [_position(p) for p in lines]
+            except (ap.FormatChanged, BankError) as exc:
+                log.warning(
+                    "SG supports unavailable external_id=%s reason=%s",
+                    external_id,
+                    exc,
+                )
+                snapshot_complete = False
         elif account.kind == "COMPTE_TITRES":
-            table = await session.securities(account.prestation_id)
-            positions = [_position(p) for p in lp.parse_securities(table, account.balance)]
+            try:
+                table = await session.securities(account.prestation_id)
+                positions = [_position(p) for p in lp.parse_securities(table, account.balance)]
+            except (ap.FormatChanged, BankError) as exc:
+                log.warning(
+                    "SG securities unavailable external_id=%s reason=%s",
+                    external_id,
+                    exc,
+                )
+                snapshot_complete = False
         name = account.label[:180]
         accounts.append({
             "externalId": external_id,
@@ -61,7 +80,7 @@ async def read(session) -> dict:
             "currency": account.currency,
             "gain": None if gain is None else str(gain),
             "positions": positions,
-            "snapshotComplete": True,
+            "snapshotComplete": snapshot_complete,
         })
     if not accounts:
         raise ap.FormatChanged("no account Picsou can import")

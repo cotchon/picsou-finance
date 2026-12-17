@@ -303,6 +303,9 @@ struct PreparedAccount {
     invested_eur: Decimal,
     /// Set for a life contract whose gain the bank states: its cost basis without lines' costs.
     contract_cost_eur: Option<Decimal>,
+    /// False when an investment account's detail page (supports/securities) was unavailable:
+    /// update the account balance and keep its existing holdings and cost basis untouched.
+    positions_complete: bool,
     positions: Vec<PreparedPosition>,
 }
 
@@ -434,7 +437,7 @@ async fn prepare(state: &AppState, snapshot: AccountsSnapshot) -> Result<Prepare
     let mut seen = HashSet::new();
     let mut accounts = Vec::with_capacity(raw.len());
     for account in raw {
-        if account.snapshot_complete != Some(true) {
+        if account.snapshot_complete.is_none() {
             return Err(error(
                 SidecarErrorCode::PortfolioIncomplete,
                 "Société Générale returned an incomplete snapshot",
@@ -507,9 +510,16 @@ async fn prepare_account(
         ));
     }
     let invests = life || account_type == AccountType::CompteTitres;
-    let raw = match (invests, account.positions) {
-        (true, Some(positions)) => positions,
-        (false, None) => Vec::new(),
+    let positions_complete = account.snapshot_complete == Some(true);
+    if !invests && !positions_complete {
+        return Err(error(
+            SidecarErrorCode::PortfolioIncomplete,
+            "Société Générale returned an incomplete snapshot",
+        ));
+    }
+    let raw = match (invests, positions_complete, account.positions) {
+        (true, true, Some(positions)) => positions,
+        (true, false, None) | (false, true, None) => Vec::new(),
         _ => {
             return Err(invalid(
                 "Société Générale reported positions that do not match the account type",
@@ -517,7 +527,7 @@ async fn prepare_account(
         }
     };
     let positions = prepare_positions(state, raw, life).await?;
-    if invests {
+    if invests && positions_complete {
         let lines: Decimal = positions.iter().map(|p| p.value_eur).sum();
         let slack = (balance / Decimal::ONE_HUNDRED).max(Decimal::ONE);
         if (lines - balance).abs() > slack {
@@ -550,6 +560,7 @@ async fn prepare_account(
         balance_eur: balance,
         invested_eur,
         contract_cost_eur,
+        positions_complete,
         positions,
     })
 }
@@ -689,32 +700,41 @@ async fn upsert_account(
     account.is_manual = false;
     account.current_balance = data.balance_eur;
     account.cash_balance = None;
-    account.provider_invested_eur = data.contract_cost_eur;
+    if data.positions_complete {
+        account.provider_invested_eur = data.contract_cost_eur;
+    }
     account.last_synced_at = Some(synced_at);
     let saved = accounts::update(&mut *conn, &account, state.clock.now()).await?;
-    let drafts: Vec<HoldingDraft> = data
-        .positions
-        .iter()
-        .map(|p| HoldingDraft {
-            ticker: p.ticker.clone(),
-            isin: p.isin.clone(),
-            name: Some(p.name.clone()),
-            quantity: p.quantity,
-            average_buy_in: p.average_buy_in_eur,
-            current_price: Some(divide(p.value_eur, p.quantity, 8, HALF_UP)),
-            provider_value_eur: Some(p.value_eur),
-            provider_pnl_eur: p.pnl_eur,
-            last_synced_at: Some(synced_at),
-            ..HoldingDraft::default()
-        })
-        .collect();
-    holdings::replace_all(&mut *conn, saved.id, &drafts, state.clock.now()).await?;
+    if data.positions_complete {
+        let drafts: Vec<HoldingDraft> = data
+            .positions
+            .iter()
+            .map(|p| HoldingDraft {
+                ticker: p.ticker.clone(),
+                isin: p.isin.clone(),
+                name: Some(p.name.clone()),
+                quantity: p.quantity,
+                average_buy_in: p.average_buy_in_eur,
+                current_price: Some(divide(p.value_eur, p.quantity, 8, HALF_UP)),
+                provider_value_eur: Some(p.value_eur),
+                provider_pnl_eur: p.pnl_eur,
+                last_synced_at: Some(synced_at),
+                ..HoldingDraft::default()
+            })
+            .collect();
+        holdings::replace_all(&mut *conn, saved.id, &drafts, state.clock.now()).await?;
+    }
+    let invested_eur = if data.positions_complete {
+        data.invested_eur
+    } else {
+        saved.provider_invested_eur.unwrap_or(data.balance_eur)
+    };
     let ctx: SnapshotContext<'_> = snapshot_context(state);
     snapshots::upsert(
         &mut *conn,
         saved.id,
         data.balance_eur,
-        data.invested_eur,
+        invested_eur,
         ctx.today,
         ctx.now,
     )
