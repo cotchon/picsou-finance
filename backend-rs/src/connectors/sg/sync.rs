@@ -92,6 +92,13 @@ struct InitiateResult {
     mfa_required: bool,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ReauthResult {
+    mfa_required: bool,
+    session_state: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct Position {
     code: Option<String>,
@@ -219,8 +226,8 @@ pub async fn initiate_auth(
     logins.put(
         process_id.clone(),
         Pending {
-            login: String::new(),
-            password: String::new(),
+            login: identifier.to_owned(),
+            password: code.to_owned(),
             site: None,
             expires_at: now + chrono::Duration::seconds(ATTEMPT_SECONDS),
             member_id,
@@ -256,6 +263,13 @@ pub async fn complete_auth(
     let Some(plain_state) = response.session_state.filter(|s| clean(Some(s)).is_some()) else {
         return Err(invalid("Société Générale did not return a session").into());
     };
+    let encrypted_credentials = (!attempt.login.is_empty() && !attempt.password.is_empty())
+        .then(|| {
+            state.crypto.encrypt(
+                &json!({ "identifier": attempt.login, "code": attempt.password }).to_string(),
+            )
+        })
+        .transpose()?;
     let template = template();
     let job = {
         let _write = logins.write_lock().await;
@@ -270,7 +284,10 @@ pub async fn complete_auth(
                 member_id,
                 plain_state,
                 false,
-                |_| Ok(()),
+                |session| {
+                    session.encrypted_credentials = encrypted_credentials;
+                    Ok(())
+                },
             )
             .await?;
         tx.commit().await?;
@@ -325,16 +342,13 @@ impl SyncStrategy for Strategy {
     type Prepared = Prepared;
 
     async fn fetch(&self, state: &AppState, job: &SyncJob) -> JobResult<Prepared> {
-        let snapshot: AccountsSnapshot =
-            SidecarClient::new(state, BANK, SidecarErrorCode::SessionExpired)
-                .post(
-                    "/accounts",
-                    &json!({ "sessionState": job.plain_state }),
-                    ACCOUNTS_TIMEOUT,
-                    "Could not fetch Société Générale accounts",
-                    Some(SidecarErrorCode::SessionExpired),
-                )
-                .await?;
+        let snapshot = match fetch_accounts(state, &job.plain_state).await {
+            Ok(snapshot) => snapshot,
+            Err(err) if err.code() == Some(SidecarErrorCode::SessionExpired.as_str()) => {
+                reauthenticate_and_fetch(state, job).await?
+            }
+            Err(err) => return Err(err.into()),
+        };
         let session_state = snapshot.session_state.clone();
         let prepared = prepare(state, snapshot).await?;
         store_refreshed_state(state, job, session_state).await?;
@@ -396,6 +410,121 @@ impl SyncStrategy for Strategy {
     fn redacts_unexpected_failures(&self) -> bool {
         true
     }
+
+    async fn on_failure(
+        &self,
+        _conn: &mut DbHandle<'_>,
+        session: &mut SidecarSession,
+        code: SidecarErrorCode,
+    ) -> JobResult<()> {
+        if code == SidecarErrorCode::InvalidCredentials {
+            session.encrypted_credentials = None;
+        }
+        Ok(())
+    }
+}
+
+async fn fetch_accounts(state: &AppState, session_state: &str) -> Result<AccountsSnapshot, SyncError> {
+    SidecarClient::new(state, BANK, SidecarErrorCode::SessionExpired)
+        .post(
+            "/accounts",
+            &json!({ "sessionState": session_state }),
+            ACCOUNTS_TIMEOUT,
+            "Could not fetch Société Générale accounts",
+            Some(SidecarErrorCode::SessionExpired),
+        )
+        .await
+}
+
+async fn reauthenticate_and_fetch(
+    state: &AppState,
+    job: &SyncJob,
+) -> JobResult<AccountsSnapshot> {
+    let current = {
+        let mut tx = state.db.begin().await?;
+        let found = session::find_by_id_for_update(&mut tx, job.session_id, job.member_id).await?;
+        tx.commit().await?;
+        found
+    };
+    let Some(encrypted) = current
+        .filter(|s| s.active && s.sync_status == SidecarSyncStatus::Running)
+        .and_then(|s| s.encrypted_credentials)
+    else {
+        return Err(error(
+            SidecarErrorCode::SessionExpired,
+            "Société Générale session expired",
+        )
+        .into());
+    };
+    let creds: Value = state
+        .crypto
+        .decrypt(&encrypted)
+        .ok()
+        .and_then(|plain| serde_json::from_str(&plain).ok())
+        .ok_or_else(|| {
+            error(
+                SidecarErrorCode::SessionExpired,
+                "Société Générale session expired",
+            )
+        })?;
+    let (Some(identifier), Some(code)) = (
+        creds.get("identifier").and_then(Value::as_str),
+        creds.get("code").and_then(Value::as_str),
+    ) else {
+        return Err(error(
+            SidecarErrorCode::SessionExpired,
+            "Société Générale session expired",
+        )
+        .into());
+    };
+    let result: ReauthResult = match SidecarClient::new(state, BANK, SidecarErrorCode::SessionExpired)
+        .post(
+            "/reauth",
+            &json!({
+                "identifier": identifier,
+                "code": code,
+                "sessionState": job.plain_state,
+            }),
+            INITIATE_TIMEOUT,
+            "Could not renew the Société Générale session",
+            Some(SidecarErrorCode::InvalidCredentials),
+        )
+        .await
+    {
+        Ok(result) => result,
+        Err(e) => {
+            if e.code() == Some(SidecarErrorCode::InvalidCredentials.as_str()) {
+                clear_stored_credentials(state, job).await?;
+            }
+            return Err(e.into());
+        }
+    };
+    if result.mfa_required {
+        return Err(error(
+            SidecarErrorCode::SessionExpired,
+            "Société Générale requires interactive validation",
+        )
+        .into());
+    }
+    let Some(new_state) = result.session_state.filter(|s| clean(Some(s)).is_some()) else {
+        return Err(invalid("Société Générale returned no session").into());
+    };
+    store_refreshed_state(state, job, Some(new_state.clone())).await?;
+    Ok(fetch_accounts(state, &new_state).await?)
+}
+
+async fn clear_stored_credentials(state: &AppState, job: &SyncJob) -> JobResult<()> {
+    let mut tx = state.db.begin().await?;
+    if let Some(mut current) =
+        session::find_by_id_for_update(&mut tx, job.session_id, job.member_id).await?
+        && current.active
+        && current.sync_status == SidecarSyncStatus::Running
+    {
+        current.encrypted_credentials = None;
+        session::save(&mut tx, &current, state.clock.now()).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// The sidecar rotates the cookie jar on every read: the new one replaces the stored one while

@@ -57,6 +57,14 @@ class AccountsRequest(BaseModel):
     sessionState: str = Field(min_length=2, max_length=200_000)
 
 
+class ReauthRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", repr=False)
+
+    identifier: str = Field(pattern=r"^[0-9]{8}$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    sessionState: str = Field(min_length=2, max_length=200_000)
+
+
 @app.post("/initiate")
 async def initiate(req: InitiateRequest) -> dict:
     return await bank_client.initiate(req.identifier, req.code)
@@ -65,6 +73,11 @@ async def initiate(req: InitiateRequest) -> dict:
 @app.post("/complete")
 async def complete(req: CompleteRequest) -> dict:
     return {"sessionState": await bank_client.complete(req.processId)}
+
+
+@app.post("/reauth")
+async def reauth(req: ReauthRequest) -> dict:
+    return await bank_client.reauth(req.identifier, req.code, req.sessionState)
 
 
 @app.post("/accounts")

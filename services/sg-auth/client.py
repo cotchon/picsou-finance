@@ -57,8 +57,8 @@ class SgSession:
         self.transaction = None
         self._submitted = False
 
-    async def sign_in(self, identifier: str, code: str) -> bool:
-        """Submits the code once. True when an app validation is now waiting on the phone."""
+    async def sign_in(self, identifier: str, code: str, *, allow_mfa: bool = True) -> bool:
+        """Submits the code once. True when an app validation is required (and triggered if allow_mfa)."""
         if self._submitted:
             raise LoginRefused("already_submitted")
         if not re.fullmatch(r"\d{8}", identifier) or not re.fullmatch(r"\d{6}", code):
@@ -94,6 +94,8 @@ class SgSession:
         methods = (document.get("chgtnivauth") or {}).get("list_proc") or []
         if not methods:
             return False
+        if not allow_mfa:
+            return True
         if not any(m.get("type_proc") == "auth_oob" and not m.get("unavailability_reason")
                    for m in methods):
             raise ValidationFailed("app_validation_unavailable")

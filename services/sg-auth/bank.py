@@ -159,6 +159,32 @@ class Bank:
         self._cache = {k: v for k, v in self._cache.items() if now - v[0] < CACHE_SECONDS}
         self._cache[hashlib.sha256(encoded.encode()).hexdigest()] = (now, result)
 
+    async def reauth(self, identifier: str, code: str, session_state: str) -> dict:
+        """Unattended re-login reusing stored sg.fr cookies (DSP2 trusted-device exemption).
+
+        Never triggers a 2FA push notification: if the bank asks for strong authentication,
+        returns ``{"mfaRequired": True, "sessionState": None}`` so the user can reconnect.
+        """
+        cookies = decode_session(session_state)
+        async with self._slots:
+            state = await self._launch(cookies)
+            try:
+                session = state["session"]
+                mfa_required = await session.sign_in(identifier, code, allow_mfa=False)
+                if mfa_required:
+                    return {"mfaRequired": True, "sessionState": None}
+                await session.open_space()
+                encoded = await encode_session(state["context"])
+                try:
+                    self._remember(encoded, await self._read(session))
+                except Exception as error:
+                    failure(error, "reauth read", signed_in=True)
+                return {"mfaRequired": False, "sessionState": encoded}
+            except Exception as error:
+                raise failure(error, "reauth", signed_in=False) from None
+            finally:
+                await self._close(state)
+
     async def accounts(self, session_state: str) -> dict:
         cookies = decode_session(session_state)
         cached = self._cache.pop(hashlib.sha256(session_state.encode()).hexdigest(), None)
